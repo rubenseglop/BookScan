@@ -238,7 +238,7 @@ private fun suggestSearchText(raw: String): String {
 }
 
 private fun openSearch(context: android.content.Context, query: String, catalogOnly: Boolean) {
-    val target = if (catalogOnly) "site:ww2.epublibre.app " else ""
+    val target = if (catalogOnly) "site:epublibre.app " else ""
     val url = "https://www.google.com/search?q=" + Uri.encode(target + query.trim())
     context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
 }
