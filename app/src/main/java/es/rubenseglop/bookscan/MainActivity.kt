@@ -1,0 +1,244 @@
+package es.rubenseglop.bookscan
+
+import android.content.Intent
+import android.net.Uri
+import android.os.Bundle
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.compose.setContent
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.AutoStories
+import androidx.compose.material.icons.rounded.CameraAlt
+import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.Tune
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.darkColorScheme
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.core.content.FileProvider
+import com.google.mlkit.vision.common.InputImage
+import com.google.mlkit.vision.text.TextRecognition
+import com.google.mlkit.vision.text.latin.TextRecognizerOptions
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.tasks.await
+import kotlinx.coroutines.withContext
+import java.io.File
+
+private val Navy = Color(0xFF101B2D)
+private val Panel = Color(0xFF1B2A40)
+private val Mint = Color(0xFF38D9C5)
+private val Muted = Color(0xFF9BAAC0)
+
+class MainActivity : ComponentActivity() {
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        setContent { BookScanScreen() }
+    }
+}
+
+@Composable
+private fun BookScanScreen() {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var photoUri by remember { mutableStateOf<Uri?>(null) }
+    var searchText by remember { mutableStateOf("") }
+    var recognizedText by remember { mutableStateOf("") }
+    var status by remember { mutableStateOf("Fotografía una portada para empezar") }
+    var busy by remember { mutableStateOf(false) }
+
+    val cameraLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.TakePicture()
+    ) { saved ->
+        if (saved && photoUri != null) {
+            busy = true
+            status = "Leyendo la portada…"
+            scope.launch {
+                try {
+                    val extracted = withContext(Dispatchers.IO) {
+                        val image = InputImage.fromFilePath(context, photoUri!!)
+                        TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS)
+                            .process(image).await().text
+                    }
+                    recognizedText = extracted
+                    searchText = suggestSearchText(extracted)
+                    status = if (extracted.isBlank()) {
+                        "No he podido reconocer texto. Prueba con más luz y encuadra la portada."
+                    } else {
+                        "Texto reconocido. Revisa el título antes de buscar."
+                    }
+                } catch (e: Exception) {
+                    status = "No se pudo leer la imagen: ${e.localizedMessage ?: "error"}"
+                } finally {
+                    busy = false
+                }
+            }
+        } else {
+            status = "No se ha capturado ninguna foto"
+        }
+    }
+
+    MaterialTheme(colorScheme = darkColorScheme(
+        primary = Mint,
+        onPrimary = Navy,
+        background = Navy,
+        surface = Panel,
+        onSurface = Color(0xFFF5F7FF),
+        secondary = Mint
+    )) {
+        Surface(modifier = Modifier.fillMaxSize(), color = Navy) {
+            Column(
+                modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(22.dp),
+                verticalArrangement = Arrangement.spacedBy(16.dp)
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Surface(shape = RoundedCornerShape(18.dp), color = Panel, modifier = Modifier.size(58.dp)) {
+                        Icon(Icons.Rounded.AutoStories, contentDescription = null, tint = Mint,
+                            modifier = Modifier.padding(13.dp).fillMaxSize())
+                    }
+                    Column {
+                        Text("BOOKSCAN", color = Color.White, fontWeight = FontWeight.Black,
+                            style = MaterialTheme.typography.headlineSmall)
+                        Text("Del escaparate a tu biblioteca", color = Muted,
+                            style = MaterialTheme.typography.bodyMedium)
+                    }
+                }
+
+                Card(colors = CardDefaults.cardColors(containerColor = Panel), shape = RoundedCornerShape(22.dp)) {
+                    Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        Text("1 · Escanea la portada", color = Color.White, fontWeight = FontWeight.Bold,
+                            style = MaterialTheme.typography.titleLarge)
+                        Text("Haz una foto del libro. BookScan reconocerá el texto de la cubierta en el propio móvil.",
+                            color = Muted)
+                        Button(
+                            onClick = {
+                                try {
+                                    val folder = File(context.cacheDir, "bookscan").apply { mkdirs() }
+                                    val file = File(folder, "cover-${System.currentTimeMillis()}.jpg")
+                                    photoUri = FileProvider.getUriForFile(
+                                        context, "${context.packageName}.fileprovider", file
+                                    )
+                                    cameraLauncher.launch(photoUri!!)
+                                } catch (e: Exception) {
+                                    status = "No se pudo abrir la cámara: ${e.localizedMessage}"
+                                }
+                            },
+                            modifier = Modifier.fillMaxWidth(),
+                            colors = ButtonDefaults.buttonColors(containerColor = Mint, contentColor = Navy),
+                            shape = RoundedCornerShape(14.dp)
+                        ) {
+                            Icon(Icons.Rounded.CameraAlt, contentDescription = null)
+                            Text("  Fotografiar libro", fontWeight = FontWeight.Bold)
+                        }
+                    }
+                }
+
+                Card(colors = CardDefaults.cardColors(containerColor = Panel), shape = RoundedCornerShape(22.dp)) {
+                    Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        Text("2 · Comprueba el texto", color = Color.White, fontWeight = FontWeight.Bold,
+                            style = MaterialTheme.typography.titleLarge)
+                        OutlinedTextField(
+                            value = searchText,
+                            onValueChange = { searchText = it },
+                            modifier = Modifier.fillMaxWidth(),
+                            label = { Text("Título, autor o ISBN") },
+                            placeholder = { Text("El texto reconocido aparecerá aquí") },
+                            minLines = 2,
+                            shape = RoundedCornerShape(14.dp)
+                        )
+                        if (busy) {
+                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                CircularProgressIndicator(modifier = Modifier.size(20.dp), color = Mint, strokeWidth = 2.dp)
+                                Text(status, color = Muted)
+                            }
+                        } else {
+                            Text(status, color = Muted, style = MaterialTheme.typography.bodySmall)
+                        }
+                        if (recognizedText.isNotBlank()) {
+                            HorizontalDivider(color = Color(0xFF34445B))
+                            Text("Texto detectado", color = Mint, fontWeight = FontWeight.SemiBold)
+                            Text(recognizedText, color = Muted, style = MaterialTheme.typography.bodySmall)
+                        }
+                    }
+                }
+
+                Button(
+                    onClick = { openSearch(context, searchText, true) },
+                    enabled = searchText.isNotBlank() && !busy,
+                    modifier = Modifier.fillMaxWidth().height(54.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = Mint, contentColor = Navy),
+                    shape = RoundedCornerShape(15.dp)
+                ) {
+                    Icon(Icons.Rounded.Search, contentDescription = null)
+                    Text("  Buscar en ePubLibre", fontWeight = FontWeight.Bold)
+                }
+                Button(
+                    onClick = { openSearch(context, searchText, false) },
+                    enabled = searchText.isNotBlank() && !busy,
+                    modifier = Modifier.fillMaxWidth(),
+                    colors = ButtonDefaults.buttonColors(containerColor = Panel, contentColor = Color.White),
+                    shape = RoundedCornerShape(15.dp)
+                ) {
+                    Icon(Icons.Rounded.Tune, contentDescription = null)
+                    Text("  Buscar también en toda la web")
+                }
+
+                Text(
+                    "La búsqueda abre resultados web para que puedas comprobar la ficha y el formato disponible. BookScan no descarga archivos automáticamente.",
+                    color = Muted, style = MaterialTheme.typography.labelSmall
+                )
+                Spacer(Modifier.height(8.dp))
+                Text("BOOKSCAN · 1.0.0", color = Color(0xFF64748B), style = MaterialTheme.typography.labelSmall)
+            }
+        }
+    }
+}
+
+private fun suggestSearchText(raw: String): String {
+    val lines = raw.lines().map { it.trim() }
+        .filter { it.length >= 3 }
+        .filterNot { it.contains("ISBN", ignoreCase = true) }
+        .filterNot { it.contains("©") || it.contains("copyright", ignoreCase = true) }
+        .filterNot { it.matches(Regex("[0-9\\- ]{8,}")) }
+    return lines.take(4).joinToString(" ").take(180)
+}
+
+private fun openSearch(context: android.content.Context, query: String, catalogOnly: Boolean) {
+    val target = if (catalogOnly) "site:ww2.epublibre.app " else ""
+    val url = "https://www.google.com/search?q=" + Uri.encode(target + query.trim())
+    context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+}
