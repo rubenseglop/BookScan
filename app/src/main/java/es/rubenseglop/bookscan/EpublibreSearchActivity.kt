@@ -12,6 +12,7 @@ import android.widget.Toast
 import android.view.ViewGroup
 import android.view.inputmethod.EditorInfo
 import org.json.JSONObject
+import java.text.Normalizer
 
 /**
  * Official ePubLibre catalogue rendered in its own WebView.
@@ -114,7 +115,7 @@ class EpublibreSearchActivity : Activity() {
     }
 
     private fun submitSearch() {
-        val term = searchInput.text.toString().trim()
+        val term = Normalizer.normalize(searchInput.text.toString().trim(), Normalizer.Form.NFC)
         if (term.isBlank()) {
             Toast.makeText(this, "Escribe un título, autor o ISBN.", Toast.LENGTH_SHORT).show()
             return
@@ -126,13 +127,18 @@ class EpublibreSearchActivity : Activity() {
         val quoted = JSONObject.quote(term)
         val script = """
             (function() {
-              var fields = Array.from(document.querySelectorAll('input'));
-              var input = fields.find(function(e) {
-                var n = (e.name || '').toLowerCase();
+              var fields = Array.from(document.querySelectorAll('input')).filter(function(e) {
+                var type = (e.type || 'text').toLowerCase();
                 var p = (e.placeholder || '').toLowerCase();
-                return n === 'bus' || p.indexOf('título') >= 0 ||
-                       p.indexOf('titulo') >= 0 || p.indexOf('autor') >= 0;
+                var visible = !!(e.getClientRects().length && e.offsetWidth && e.offsetHeight);
+                return visible && (type === 'text' || type === 'search') &&
+                  (p.indexOf('título') >= 0 || p.indexOf('titulo') >= 0 ||
+                   p.indexOf('autor') >= 0 || p.indexOf('colección') >= 0 ||
+                   p.indexOf('coleccion') >= 0 || (e.name || '').toLowerCase() === 'bus');
               });
+              var input = fields.find(function(e) {
+                return /t[ií]tulo|autor|colecci[oó]n/i.test(e.placeholder || '');
+              }) || fields.find(function(e) { return (e.name || '').toLowerCase() === 'bus'; });
               if (!input) return 'search-field-not-found';
               var form = input.form;
               if (!form) return 'search-form-not-found';
@@ -140,7 +146,9 @@ class EpublibreSearchActivity : Activity() {
               input.value = $quoted;
               input.dispatchEvent(new Event('input', { bubbles: true }));
               input.dispatchEvent(new Event('change', { bubbles: true }));
-              if (typeof form.requestSubmit === 'function') form.requestSubmit();
+              var submit = form.querySelector('button[type="submit"],input[type="submit"],button:not([type])');
+              if (submit) submit.click();
+              else if (typeof form.requestSubmit === 'function') form.requestSubmit();
               else form.submit();
               return 'submitted';
             })();
