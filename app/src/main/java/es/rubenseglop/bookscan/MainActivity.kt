@@ -117,6 +117,7 @@ private fun BookScanScreen() {
             onBarcodeRecognized = { isbn ->
                 searchText = isbn
                 status = "ISBN leído del código de barras. Ya puedes consultar los catálogos."
+                showLiveCamera = false
             },
             onClose = { showLiveCamera = false }
         )
