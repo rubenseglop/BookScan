@@ -243,7 +243,13 @@ private fun suggestSearchText(raw: String): String {
 }
 
 private fun openSearch(context: android.content.Context, query: String, catalogOnly: Boolean) {
-    val target = if (catalogOnly) "site:epublibre.app " else ""
-    val url = "https://www.google.com/search?q=" + Uri.encode(target + query.trim())
-    context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+    if (catalogOnly) {
+        context.startActivity(
+            Intent(context, EpublibreSearchActivity::class.java)
+                .putExtra(EpublibreSearchActivity.EXTRA_QUERY, query.trim())
+        )
+    } else {
+        val url = "https://www.google.com/search?q=" + Uri.encode(query.trim())
+        context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+    }
 }
