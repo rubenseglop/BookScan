@@ -1,5 +1,6 @@
 package es.rubenseglop.bookscan
 
+import android.Manifest
 import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
@@ -23,6 +24,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AutoStories
 import androidx.compose.material.icons.rounded.CameraAlt
+import androidx.compose.material.icons.rounded.Image
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material3.Button
@@ -49,7 +51,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.core.content.FileProvider
 import com.google.mlkit.vision.common.InputImage
 import com.google.mlkit.vision.text.TextRecognition
 import com.google.mlkit.vision.text.latin.TextRecognizerOptions
@@ -57,7 +58,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.tasks.await
 import kotlinx.coroutines.withContext
-import java.io.File
 
 private val Navy = Color(0xFF101B2D)
 private val Panel = Color(0xFF1B2A40)
@@ -75,51 +75,57 @@ class MainActivity : ComponentActivity() {
 private fun BookScanScreen() {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    var photoUri by remember { mutableStateOf<Uri?>(null) }
     var searchText by remember { mutableStateOf("") }
     var recognizedText by remember { mutableStateOf("") }
-    var status by remember { mutableStateOf("Fotografía una portada para empezar") }
+    var status by remember { mutableStateOf("Escanea un libro con la cámara o importa una fotografía") }
     var busy by remember { mutableStateOf(false) }
+    var showLiveCamera by remember { mutableStateOf(false) }
 
-    val cameraLauncher = rememberLauncherForActivityResult(
-        ActivityResultContracts.TakePicture()
-    ) { saved ->
-        if (saved && photoUri != null) {
+    val cameraPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        if (granted) showLiveCamera = true else status = "Necesitas permitir el acceso a la cámara para escanear."
+    }
+    val galleryPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri: Uri? ->
+        if (uri != null) {
             busy = true
-            status = "Leyendo la portada…"
+            status = "Leyendo fotografía…"
             scope.launch {
                 try {
                     val extracted = withContext(Dispatchers.IO) {
-                        val image = InputImage.fromFilePath(context, photoUri!!)
                         TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS)
-                            .process(image).await().text
+                            .process(InputImage.fromFilePath(context, uri)).await().text
                     }
                     recognizedText = extracted
-                    val detectedIsbn = detectIsbn(extracted)
-                    searchText = detectedIsbn.ifBlank { suggestSearchText(extracted) }
-                    status = if (extracted.isBlank()) {
-                        "No he podido reconocer texto. Prueba con más luz y encuadra la portada."
-                    } else {
-                        "Texto reconocido. Revisa el título antes de buscar."
-                    }
+                    searchText = detectIsbn(extracted).ifBlank { suggestSearchText(extracted) }
+                    status = if (extracted.isBlank()) "No se reconoció texto. Prueba otra imagen más nítida."
+                        else "Fotografía procesada. Revisa el texto antes de buscar."
                 } catch (e: Exception) {
-                    status = "No se pudo leer la imagen: ${e.localizedMessage ?: "error"}"
-                } finally {
-                    busy = false
-                }
+                    status = "No se pudo leer la fotografía: ${e.localizedMessage ?: "error"}"
+                } finally { busy = false }
             }
-        } else {
-            status = "No se ha capturado ninguna foto"
         }
     }
 
+    if (showLiveCamera) {
+        BookScanLiveCamera(
+            onTextRecognized = { extracted ->
+                recognizedText = extracted
+                searchText = detectIsbn(extracted).ifBlank { suggestSearchText(extracted) }
+                status = if (extracted.isBlank()) "No se reconoció texto en la captura."
+                    else "Escaneo completado. Revisa los datos."
+                showLiveCamera = false
+            },
+            onBarcodeRecognized = { isbn ->
+                searchText = isbn
+                status = "ISBN leído del código de barras. Ya puedes consultar los catálogos."
+            },
+            onClose = { showLiveCamera = false }
+        )
+        return
+    }
+
     MaterialTheme(colorScheme = darkColorScheme(
-        primary = Mint,
-        onPrimary = Navy,
-        background = Navy,
-        surface = Panel,
-        onSurface = Color(0xFFF5F7FF),
-        secondary = Mint
+        primary = Mint, onPrimary = Navy, background = Navy, surface = Panel,
+        onSurface = Color(0xFFF5F7FF), secondary = Mint
     )) {
         Surface(modifier = Modifier.fillMaxSize(), color = Navy) {
             Column(
@@ -134,61 +140,53 @@ private fun BookScanScreen() {
                     Column {
                         Text("BOOKSCAN", color = Color.White, fontWeight = FontWeight.Black,
                             style = MaterialTheme.typography.headlineSmall)
-                        Text("Del escaparate a tu biblioteca", color = Muted,
-                            style = MaterialTheme.typography.bodyMedium)
+                        Text("Del escaparate a tu biblioteca", color = Muted)
                     }
                 }
 
                 Card(colors = CardDefaults.cardColors(containerColor = Panel), shape = RoundedCornerShape(22.dp)) {
                     Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                        Text("1 · Escanea la portada", color = Color.White, fontWeight = FontWeight.Bold,
+                        Text("1 · Escanea tu libro", color = Color.White, fontWeight = FontWeight.Bold,
                             style = MaterialTheme.typography.titleLarge)
-                        Text("Haz una foto del libro. BookScan reconocerá el texto de la cubierta en el propio móvil.",
+                        Text("Apunta al código de barras para detectar el ISBN en directo o captura la portada para reconocer el texto.",
                             color = Muted)
                         Button(
-                            onClick = {
-                                try {
-                                    val folder = File(context.cacheDir, "bookscan").apply { mkdirs() }
-                                    val file = File(folder, "cover-${System.currentTimeMillis()}.jpg")
-                                    photoUri = FileProvider.getUriForFile(
-                                        context, "${context.packageName}.fileprovider", file
-                                    )
-                                    cameraLauncher.launch(photoUri!!)
-                                } catch (e: Exception) {
-                                    status = "No se pudo abrir la cámara: ${e.localizedMessage}"
-                                }
-                            },
+                            onClick = { cameraPermission.launch(Manifest.permission.CAMERA) },
                             modifier = Modifier.fillMaxWidth(),
                             colors = ButtonDefaults.buttonColors(containerColor = Mint, contentColor = Navy),
                             shape = RoundedCornerShape(14.dp)
                         ) {
                             Icon(Icons.Rounded.CameraAlt, contentDescription = null)
-                            Text("  Fotografiar libro", fontWeight = FontWeight.Bold)
+                            Text("  Abrir escáner con cámara", fontWeight = FontWeight.Bold)
+                        }
+                        Button(
+                            onClick = { galleryPicker.launch("image/*") },
+                            modifier = Modifier.fillMaxWidth(),
+                            colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF34445B), contentColor = Color.White),
+                            shape = RoundedCornerShape(14.dp)
+                        ) {
+                            Icon(Icons.Rounded.Image, contentDescription = null)
+                            Text("  Importar fotografía de galería")
                         }
                     }
                 }
 
                 Card(colors = CardDefaults.cardColors(containerColor = Panel), shape = RoundedCornerShape(22.dp)) {
                     Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                        Text("2 · Comprueba el texto", color = Color.White, fontWeight = FontWeight.Bold,
+                        Text("2 · Comprueba el resultado", color = Color.White, fontWeight = FontWeight.Bold,
                             style = MaterialTheme.typography.titleLarge)
                         OutlinedTextField(
-                            value = searchText,
-                            onValueChange = { searchText = it },
-                            modifier = Modifier.fillMaxWidth(),
-                            label = { Text("Título, autor o ISBN") },
-                            placeholder = { Text("El texto reconocido aparecerá aquí") },
-                            minLines = 2,
-                            shape = RoundedCornerShape(14.dp)
+                            value = searchText, onValueChange = { searchText = it },
+                            modifier = Modifier.fillMaxWidth(), label = { Text("Título, autor o ISBN") },
+                            placeholder = { Text("El ISBN o texto reconocido aparecerá aquí") },
+                            minLines = 2, shape = RoundedCornerShape(14.dp)
                         )
                         if (busy) {
                             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                                 CircularProgressIndicator(modifier = Modifier.size(20.dp), color = Mint, strokeWidth = 2.dp)
                                 Text(status, color = Muted)
                             }
-                        } else {
-                            Text(status, color = Muted, style = MaterialTheme.typography.bodySmall)
-                        }
+                        } else Text(status, color = Muted, style = MaterialTheme.typography.bodySmall)
                         if (recognizedText.isNotBlank()) {
                             HorizontalDivider(color = Color(0xFF34445B))
                             Text("Texto detectado", color = Mint, fontWeight = FontWeight.SemiBold)
@@ -217,30 +215,26 @@ private fun BookScanScreen() {
                     Icon(Icons.Rounded.Tune, contentDescription = null)
                     Text("  Buscar también en toda la web")
                 }
-
-                Text(
-                    "La búsqueda abre resultados web para que puedas comprobar la ficha y el formato disponible. BookScan no descarga archivos automáticamente.",
-                    color = Muted, style = MaterialTheme.typography.labelSmall
-                )
+                Text("La búsqueda abre resultados web; BookScan no descarga libros automáticamente.",
+                    color = Muted, style = MaterialTheme.typography.labelSmall)
                 Spacer(Modifier.height(8.dp))
                 BookScanCatalogCard(searchText)
                 BookScanUpdateCard(context)
-                Text("BOOKSCAN · " + BuildConfig.VERSION_NAME, color = Color(0xFF64748B), style = MaterialTheme.typography.labelSmall)
+                Text("BOOKSCAN · " + BuildConfig.VERSION_NAME, color = Color(0xFF64748B),
+                    style = MaterialTheme.typography.labelSmall)
             }
         }
     }
 }
 
 private fun detectIsbn(raw: String): String {
-    val matches = Regex("(?<![0-9])(?:97[89])?[0-9][0-9Xx \\-]{8,18}[0-9Xx](?![0-9])")
-        .findAll(raw)
+    val matches = Regex("(?<![0-9])(?:97[89])?[0-9][0-9Xx \\-]{8,18}[0-9Xx](?![0-9])").findAll(raw)
     return matches.map { it.value.replace(Regex("[^0-9Xx]"), "").uppercase() }
         .firstOrNull { it.length == 10 || it.length == 13 }.orEmpty()
 }
 
 private fun suggestSearchText(raw: String): String {
-    val lines = raw.lines().map { it.trim() }
-        .filter { it.length >= 3 }
+    val lines = raw.lines().map { it.trim() }.filter { it.length >= 3 }
         .filterNot { it.contains("ISBN", ignoreCase = true) }
         .filterNot { it.contains("©") || it.contains("copyright", ignoreCase = true) }
         .filterNot { it.matches(Regex("[0-9\\- ]{8,}")) }
