@@ -42,7 +42,7 @@ class EpublibreSearchActivity : Activity() {
         }
         progress = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply {
             isIndeterminate = true
-            visibility = View.GONE
+            setVisibility(View.GONE)
         }
         webView = WebView(this).apply {
             settings.javaScriptEnabled = true
@@ -52,11 +52,11 @@ class EpublibreSearchActivity : Activity() {
             settings.userAgentString = settings.userAgentString + " BookScan/1.2.1"
             webViewClient = object : WebViewClient() {
                 override fun onPageStarted(view: WebView?, url: String?, favicon: android.graphics.Bitmap?) {
-                    progress.visibility = View.VISIBLE
+                    progress.setVisibility(View.VISIBLE)
                 }
 
                 override fun onPageFinished(view: WebView?, url: String?) {
-                    progress.visibility = View.GONE
+                    progress.setVisibility(View.GONE)
                     if (!searchSubmitted && searchTerm.isNotBlank() &&
                         url?.startsWith("https://www.epublibre.org/catalogo/index") == true) {
                         searchSubmitted = true
