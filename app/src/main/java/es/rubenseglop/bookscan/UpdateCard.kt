@@ -33,7 +33,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-private const val BOOKSCAN_CURRENT_VERSION = "1.1.0"
 private val UpdateMint = Color(0xFF38D9C5)
 private val UpdatePanel = Color(0xFF1B2A40)
 private val UpdateMuted = Color(0xFF9BAAC0)
@@ -50,7 +49,7 @@ fun BookScanUpdateCard(context: Context) {
         checking = true
         status = "Comprobando actualizaciones…"
         try {
-            update = withContext(Dispatchers.IO) { checkBookScanUpdate(BOOKSCAN_CURRENT_VERSION) }
+            update = withContext(Dispatchers.IO) { checkBookScanUpdate(BuildConfig.VERSION_NAME) }
             status = if (update == null) "BookScan está actualizado (v$BOOKSCAN_CURRENT_VERSION)." else "Hay una nueva versión disponible."
         } catch (e: Exception) {
             status = "No se pudo comprobar: " + (e.localizedMessage ?: "sin conexión")
