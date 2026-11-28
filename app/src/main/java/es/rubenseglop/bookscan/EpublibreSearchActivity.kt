@@ -2,12 +2,10 @@ package es.rubenseglop.bookscan
 
 import android.app.Activity
 import android.os.Bundle
-import android.view.View
 import android.webkit.WebResourceRequest
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.widget.LinearLayout
-import android.widget.ProgressBar
 import android.widget.TextView
 import android.widget.Toast
 import org.json.JSONObject
@@ -21,7 +19,6 @@ import org.json.JSONObject
  */
 class EpublibreSearchActivity : Activity() {
     private lateinit var webView: WebView
-    private lateinit var progress: ProgressBar
     private var searchSubmitted = false
     private var searchTerm: String = ""
 
@@ -40,10 +37,6 @@ class EpublibreSearchActivity : Activity() {
             setPadding(20, 18, 16, 18)
             setOnClickListener { finish() }
         }
-        progress = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply {
-            isIndeterminate = true
-            setVisibility(View.GONE)
-        }
         webView = WebView(this).apply {
             settings.javaScriptEnabled = true
             settings.domStorageEnabled = true
@@ -51,12 +44,7 @@ class EpublibreSearchActivity : Activity() {
             settings.javaScriptCanOpenWindowsAutomatically = false
             settings.userAgentString = settings.userAgentString + " BookScan/1.2.1"
             webViewClient = object : WebViewClient() {
-                override fun onPageStarted(view: WebView?, url: String?, favicon: android.graphics.Bitmap?) {
-                    progress.setVisibility(View.VISIBLE)
-                }
-
                 override fun onPageFinished(view: WebView?, url: String?) {
-                    progress.setVisibility(View.GONE)
                     if (!searchSubmitted && searchTerm.isNotBlank() &&
                         url?.startsWith("https://www.epublibre.org/catalogo/index") == true) {
                         searchSubmitted = true
@@ -96,9 +84,6 @@ class EpublibreSearchActivity : Activity() {
 
         root.addView(header, LinearLayout.LayoutParams(
             LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT
-        ))
-        root.addView(progress, LinearLayout.LayoutParams(
-            LinearLayout.LayoutParams.MATCH_PARENT, 4
         ))
         root.addView(webView, LinearLayout.LayoutParams(
             LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f
