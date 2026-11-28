@@ -222,7 +222,9 @@ private fun BookScanScreen() {
                     color = Muted, style = MaterialTheme.typography.labelSmall
                 )
                 Spacer(Modifier.height(8.dp))
-                Text("BOOKSCAN · 1.0.0", color = Color(0xFF64748B), style = MaterialTheme.typography.labelSmall)
+                BookScanCatalogCard(searchText)
+                BookScanUpdateCard(context)
+                Text("BOOKSCAN · 1.1.0", color = Color(0xFF64748B), style = MaterialTheme.typography.labelSmall)
             }
         }
     }
