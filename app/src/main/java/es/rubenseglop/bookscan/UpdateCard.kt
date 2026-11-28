@@ -50,7 +50,7 @@ fun BookScanUpdateCard(context: Context) {
         status = "Comprobando actualizaciones…"
         try {
             update = withContext(Dispatchers.IO) { checkBookScanUpdate(BuildConfig.VERSION_NAME) }
-            status = if (update == null) "BookScan está actualizado (v$BOOKSCAN_CURRENT_VERSION)." else "Hay una nueva versión disponible."
+            status = if (update == null) "BookScan está actualizado (v" + BuildConfig.VERSION_NAME + ")." else "Hay una nueva versión disponible."
         } catch (e: Exception) {
             status = "No se pudo comprobar: " + (e.localizedMessage ?: "sin conexión")
         } finally {
