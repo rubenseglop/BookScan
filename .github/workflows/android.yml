@@ -40,7 +40,7 @@ jobs:
       - name: Leer versión de la aplicación
         id: version
         run: |
-          VERSION_NAME=$(sed -n 's/.*versionName = "\\([^"]*\\)".*/\\1/p' app/build.gradle.kts)
+          VERSION_NAME=$(grep "versionName" app/build.gradle.kts | cut -d '"' -f2)
           echo "name=$VERSION_NAME" >> "$GITHUB_OUTPUT"
 
       - name: Compilar APK
