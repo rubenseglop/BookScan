@@ -5,58 +5,80 @@ import android.os.Bundle
 import android.webkit.WebResourceRequest
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.TextView
 import android.widget.Toast
+import android.view.ViewGroup
+import android.view.inputmethod.EditorInfo
 import org.json.JSONObject
 
 /**
  * Official ePubLibre catalogue rendered in its own WebView.
- *
- * Search uses the site's own POST form, preserving its CSRF token and
- * the site's own filtering/session behavior. BookScan does not scrape
- * or proxy book files.
+ * Search is submitted through the catalogue's own form/session.
  */
 class EpublibreSearchActivity : Activity() {
     private lateinit var webView: WebView
+    private lateinit var searchInput: EditText
     private var searchSubmitted = false
-    private var searchTerm: String = ""
+    private var pageReady = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        searchTerm = intent.getStringExtra(EXTRA_QUERY).orEmpty().trim()
 
+        val initialQuery = intent.getStringExtra(EXTRA_QUERY).orEmpty().trim()
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setBackgroundColor(android.graphics.Color.rgb(16, 27, 45))
+            setPadding(12, 8, 12, 0)
         }
         val header = TextView(this).apply {
             text = "‹   ePubLibre · Catálogo oficial"
             textSize = 18f
             setTextColor(android.graphics.Color.WHITE)
-            setPadding(20, 18, 16, 18)
+            setPadding(8, 12, 8, 12)
             setOnClickListener { finish() }
         }
+        val searchRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+        }
+        searchInput = EditText(this).apply {
+            setSingleLine(true)
+            textSize = 16f
+            setTextColor(android.graphics.Color.WHITE)
+            setHintTextColor(android.graphics.Color.LTGRAY)
+            hint = "Título, autor o ISBN"
+            setText(initialQuery)
+            imeOptions = EditorInfo.IME_ACTION_SEARCH
+            setOnEditorActionListener { _, actionId, _ ->
+                if (actionId == EditorInfo.IME_ACTION_SEARCH) {
+                    submitSearch()
+                    true
+                } else false
+            }
+        }
+        val searchButton = TextView(this).apply {
+            text = "BUSCAR"
+            textSize = 14f
+            setTextColor(android.graphics.Color.rgb(16, 27, 45))
+            setPadding(16, 14, 16, 14)
+            setBackgroundColor(android.graphics.Color.rgb(56, 217, 197))
+            setOnClickListener { submitSearch() }
+        }
+        searchRow.addView(searchInput, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        searchRow.addView(searchButton, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+
         webView = WebView(this).apply {
             settings.javaScriptEnabled = true
             settings.domStorageEnabled = true
             settings.loadsImagesAutomatically = true
             settings.javaScriptCanOpenWindowsAutomatically = false
-            settings.userAgentString = settings.userAgentString + " BookScan/1.2.1"
             webViewClient = object : WebViewClient() {
                 override fun onPageFinished(view: WebView?, url: String?) {
-                    if (!searchSubmitted && searchTerm.isNotBlank() &&
-                        url?.startsWith("https://www.epublibre.org/catalogo/index") == true) {
-                        searchSubmitted = true
-                        val quoted = JSONObject.quote(searchTerm)
-                        view?.evaluateJavascript(
-                            "(function(){var i=document.querySelector('input[name=\\\"bus\\\"]');" +
-                                "if(!i){return 'search-field-not-found';}" +
-                                "i.value=$quoted;var f=i.form;" +
-                                "if(f){f.submit();return 'submitted';}" +
-                                "return 'search-form-not-found';})()",
-                            null
-                        )
+                    pageReady = url?.contains("epublibre.org") == true
+                    if (!searchSubmitted && initialQuery.isNotBlank() && pageReady) {
+                        // Give the catalogue scripts time to finish building its search form.
+                        view?.postDelayed({ submitSearch() }, 600)
                     }
                 }
 
@@ -67,7 +89,7 @@ class EpublibreSearchActivity : Activity() {
                     if (scheme == "https" && (host == "epublibre.org" || host == "www.epublibre.org" || host.endsWith(".epublibre.org"))) {
                         return false
                     }
-                    if (scheme == "http" && host.endsWith("epublibre.org")) {
+                    if (scheme == "http" && (host == "epublibre.org" || host.endsWith(".epublibre.org"))) {
                         view?.loadUrl("https://" + uri.host + uri.path + (uri.query?.let { "?$it" } ?: ""))
                         return true
                     }
@@ -82,14 +104,54 @@ class EpublibreSearchActivity : Activity() {
             }
         }
 
-        root.addView(header, LinearLayout.LayoutParams(
-            LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT
-        ))
+        root.addView(header)
+        root.addView(searchRow)
         root.addView(webView, LinearLayout.LayoutParams(
             LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f
         ))
         setContentView(root)
         webView.loadUrl("https://www.epublibre.org/catalogo/index")
+    }
+
+    private fun submitSearch() {
+        val term = searchInput.text.toString().trim()
+        if (term.isBlank()) {
+            Toast.makeText(this, "Escribe un título, autor o ISBN.", Toast.LENGTH_SHORT).show()
+            return
+        }
+        if (!pageReady) {
+            Toast.makeText(this, "El catálogo todavía está cargando.", Toast.LENGTH_SHORT).show()
+            return
+        }
+        val quoted = JSONObject.quote(term)
+        val script = """
+            (function() {
+              var fields = Array.from(document.querySelectorAll('input'));
+              var input = fields.find(function(e) {
+                var n = (e.name || '').toLowerCase();
+                var p = (e.placeholder || '').toLowerCase();
+                return n === 'bus' || p.indexOf('título') >= 0 ||
+                       p.indexOf('titulo') >= 0 || p.indexOf('autor') >= 0;
+              });
+              if (!input) return 'search-field-not-found';
+              var form = input.form;
+              if (!form) return 'search-form-not-found';
+              input.focus();
+              input.value = $quoted;
+              input.dispatchEvent(new Event('input', { bubbles: true }));
+              input.dispatchEvent(new Event('change', { bubbles: true }));
+              if (typeof form.requestSubmit === 'function') form.requestSubmit();
+              else form.submit();
+              return 'submitted';
+            })();
+        """.trimIndent()
+        webView.evaluateJavascript(script) { result ->
+            if (result?.contains("submitted") == true) {
+                searchSubmitted = true
+            } else {
+                Toast.makeText(this, "No he encontrado el buscador del catálogo. Usa el buscador de esta barra para reintentar.", Toast.LENGTH_LONG).show()
+            }
+        }
     }
 
     @Suppress("DEPRECATION")
