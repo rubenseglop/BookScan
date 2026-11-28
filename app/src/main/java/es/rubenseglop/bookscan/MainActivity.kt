@@ -95,7 +95,8 @@ private fun BookScanScreen() {
                             .process(image).await().text
                     }
                     recognizedText = extracted
-                    searchText = suggestSearchText(extracted)
+                    val detectedIsbn = detectIsbn(extracted)
+                    searchText = detectedIsbn.ifBlank { suggestSearchText(extracted) }
                     status = if (extracted.isBlank()) {
                         "No he podido reconocer texto. Prueba con más luz y encuadra la portada."
                     } else {
@@ -228,6 +229,13 @@ private fun BookScanScreen() {
             }
         }
     }
+}
+
+private fun detectIsbn(raw: String): String {
+    val matches = Regex("(?<![0-9])(?:97[89])?[0-9][0-9Xx \\-]{8,18}[0-9Xx](?![0-9])")
+        .findAll(raw)
+    return matches.map { it.value.replace(Regex("[^0-9Xx]"), "").uppercase() }
+        .firstOrNull { it.length == 10 || it.length == 13 }.orEmpty()
 }
 
 private fun suggestSearchText(raw: String): String {
