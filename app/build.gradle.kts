@@ -20,17 +20,7 @@ android {
     }
 namespace = "es.rubenseglop.bookscan"
     compileSdk = 36
-
-    signingConfigs {
-        getByName("debug") {
-            storeFile = file("debug.keystore")
-            storePassword = "android"
-            keyAlias = "androiddebugkey"
-            keyPassword = "android"
-        }
-    }
-
-    defaultConfig {
+defaultConfig {
         applicationId = "es.rubenseglop.bookscan"
         minSdk = 29
         targetSdk = 35
@@ -39,7 +29,7 @@ namespace = "es.rubenseglop.bookscan"
     }
 
     buildTypes {
-        debug { signingConfig = signingConfigs.getByName("debug") }
+
         release {
             signingConfig = signingConfigs.getByName("masterRelease")
             isMinifyEnabled = false
