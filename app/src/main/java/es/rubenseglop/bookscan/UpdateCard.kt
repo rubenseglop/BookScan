@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.SystemUpdate
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
@@ -44,6 +45,7 @@ fun BookScanUpdateCard(context: Context) {
     var status by remember { mutableStateOf("Comprobando GitHub…") }
     var checking by remember { mutableStateOf(false) }
     var installing by remember { mutableStateOf(false) }
+    var showUpdateDialog by remember { mutableStateOf(false) }
 
     suspend fun check() {
         checking = true
@@ -59,6 +61,38 @@ fun BookScanUpdateCard(context: Context) {
     }
 
     LaunchedEffect(Unit) { check() }
+    LaunchedEffect(update) { if (update != null) showUpdateDialog = true }
+
+
+    if (showUpdateDialog) {
+        update?.let { available ->
+            AlertDialog(
+                onDismissRequest = { showUpdateDialog = false },
+                title = { Text("Nueva versión disponible") },
+                text = {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text("BookScan v${available.version} ya está disponible.")
+                        if (available.notes.isNotBlank()) Text(available.notes.take(700), color = UpdateMuted, style = MaterialTheme.typography.bodySmall)
+                    }
+                },
+                confirmButton = {
+                    TextButton(enabled = !installing, onClick = {
+                        showUpdateDialog = false
+                        scope.launch {
+                            installing = true
+                            try {
+                                installBookScanUpdate(context, available.apkUrl)
+                                status = "APK descargada. Confirma la instalación en Android."
+                            } catch (e: Exception) {
+                                status = e.localizedMessage ?: "No se pudo iniciar la instalación."
+                            } finally { installing = false }
+                        }
+                    }) { Text("Actualizar") }
+                },
+                dismissButton = { TextButton(onClick = { showUpdateDialog = false }) { Text("Más tarde") } }
+            )
+        }
+    }
 
     Card(colors = CardDefaults.cardColors(containerColor = UpdatePanel)) {
         Column(verticalArrangement = Arrangement.spacedBy(9.dp)) {
