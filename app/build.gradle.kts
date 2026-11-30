@@ -5,7 +5,20 @@ plugins {
 }
 
 android {
-    namespace = "es.rubenseglop.bookscan"
+    
+    signingConfigs {
+        create("masterRelease") {
+            val keystorePath = System.getenv("ANDROID_KEYSTORE_PATH")
+            if (!keystorePath.isNullOrBlank()) {
+                storeFile = file(keystorePath)
+                storePassword = System.getenv("KEYSTORE_PASSWORD")
+                keyAlias = System.getenv("KEY_ALIAS")
+                keyPassword = System.getenv("KEY_PASSWORD")
+                storeType = "PKCS12"
+            }
+        }
+    }
+namespace = "es.rubenseglop.bookscan"
     compileSdk = 36
 
     signingConfigs {
@@ -28,6 +41,7 @@ android {
     buildTypes {
         debug { signingConfig = signingConfigs.getByName("debug") }
         release {
+            signingConfig = signingConfigs.getByName("masterRelease")
             signingConfig = signingConfigs.getByName("debug")
             isMinifyEnabled = false
         }
