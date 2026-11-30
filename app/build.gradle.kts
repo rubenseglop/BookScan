@@ -42,7 +42,6 @@ namespace = "es.rubenseglop.bookscan"
         debug { signingConfig = signingConfigs.getByName("debug") }
         release {
             signingConfig = signingConfigs.getByName("masterRelease")
-            signingConfig = signingConfigs.getByName("debug")
             isMinifyEnabled = false
         }
     }
