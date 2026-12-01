@@ -45,6 +45,9 @@ fun BookScanUpdateCard(context: Context) {
     var status by remember { mutableStateOf("Comprobando GitHub…") }
     var checking by remember { mutableStateOf(false) }
     var installing by remember { mutableStateOf(false) }
+    var downloadProgress by remember { mutableStateOf(0f) }
+    var downloadedBytes by remember { mutableStateOf(0L) }
+    var totalBytes by remember { mutableStateOf(-1L) }
     var showUpdateDialog by remember { mutableStateOf(false) }
 
     suspend fun check() {
@@ -81,7 +84,13 @@ fun BookScanUpdateCard(context: Context) {
                         scope.launch {
                             installing = true
                             try {
-                                installBookScanUpdate(context, available.apkUrl)
+                                installBookScanUpdate(context, available.apkUrl) { downloaded, total ->
+                                    scope.launch {
+                                        downloadedBytes = downloaded
+                                        totalBytes = total
+                                        if (total > 0) downloadProgress = downloaded.toFloat() / total * 100f
+                                    }
+                                }
                                 status = "APK descargada. Confirma la instalación en Android."
                             } catch (e: Exception) {
                                 status = e.localizedMessage ?: "No se pudo iniciar la instalación."
@@ -101,6 +110,15 @@ fun BookScanUpdateCard(context: Context) {
                 Text("Actualizaciones", color = Color.White, style = MaterialTheme.typography.titleMedium)
             }
             Text(status, color = UpdateMuted, style = MaterialTheme.typography.bodySmall)
+            if (installing) {
+                if (totalBytes > 0) {
+                    androidx.compose.material3.LinearProgressIndicator(progress = downloadProgress / 100f, modifier = Modifier.fillMaxWidth())
+                    Text("${downloadProgress.toInt()} % · ${"%.1f".format(downloadedBytes / 1048576f)} / ${"%.1f".format(totalBytes / 1048576f)} MB", color = UpdateMuted, style = MaterialTheme.typography.bodySmall)
+                } else {
+                    androidx.compose.material3.LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                    Text("Descargando APK…", color = UpdateMuted, style = MaterialTheme.typography.bodySmall)
+                }
+            }
             update?.let { available ->
                 Text("BookScan v" + available.version, color = UpdateMint, style = MaterialTheme.typography.titleSmall)
                 if (available.notes.isNotBlank()) {
