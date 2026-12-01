@@ -54,7 +54,7 @@ private fun compareVersions(a: String, b: String): Int {
     return 0
 }
 
-suspend fun installBookScanUpdate(context: Context, apkUrl: String) {
+suspend fun installBookScanUpdate(context: Context, apkUrl: String, onProgress: (Long, Long) -> Unit = { _, _ -> }) {
     if (!context.packageManager.canRequestPackageInstalls()) {
         val settings = Intent(
             android.provider.Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
