@@ -24,8 +24,8 @@ defaultConfig {
         applicationId = "es.rubenseglop.bookscan"
         minSdk = 29
         targetSdk = 35
-        versionCode = 6
-        versionName = "1.2.3"
+        versionCode = 7
+        versionName = "1.2.4"
     }
 
     buildTypes {
