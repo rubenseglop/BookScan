@@ -75,7 +75,19 @@ suspend fun installBookScanUpdate(context: Context, apkUrl: String, onProgress: 
             val code = connection.responseCode
             if (code !in 200..299) throw IllegalStateException("Descarga HTTP " + code)
             connection.inputStream.use { input ->
-                destination.outputStream().use { output -> input.copyTo(output) }
+                destination.outputStream().use { output ->
+                    val total = connection.contentLengthLong
+                    var downloaded = 0L
+                    val buffer = ByteArray(DEFAULT_BUFFER_SIZE)
+                    while (true) {
+                        val count = input.read(buffer)
+                        if (count < 0) break
+                        output.write(buffer, 0, count)
+                        downloaded += count
+                        onProgress(downloaded, total)
+                    }
+                    output.flush()
+                }
             }
         } finally {
             connection.disconnect()
