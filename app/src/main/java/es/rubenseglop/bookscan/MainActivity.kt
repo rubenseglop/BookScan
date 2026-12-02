@@ -37,6 +37,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
@@ -75,6 +76,8 @@ class MainActivity : ComponentActivity() {
 private fun BookScanScreen() {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    val libraryPrefs = remember { context.getSharedPreferences("bookscan_library", android.content.Context.MODE_PRIVATE) }
+    var savedBooks by remember { mutableStateOf(libraryPrefs.getStringSet("books", emptySet())?.toList()?.sorted() ?: emptyList()) }
     var searchText by remember { mutableStateOf("") }
     var recognizedText by remember { mutableStateOf("") }
     var status by remember { mutableStateOf("Escanea un libro con la cámara o importa una fotografía") }
@@ -196,6 +199,37 @@ private fun BookScanScreen() {
                     }
                 }
 
+                Button(
+                    onClick = {
+                        val entry = searchText.trim()
+                        if (entry.isNotBlank() && entry !in savedBooks) {
+                            savedBooks = (savedBooks + entry).sorted()
+                            libraryPrefs.edit().putStringSet("books", savedBooks.toSet()).apply()
+                            status = "Añadido a Mi biblioteca."
+                        } else if (entry in savedBooks) status = "Este libro ya está en tu biblioteca."
+                    },
+                    enabled = searchText.isNotBlank() && !busy,
+                    modifier = Modifier.fillMaxWidth(),
+                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF34445B), contentColor = Color.White),
+                    shape = RoundedCornerShape(15.dp)
+                ) { Text("＋  Guardar en mi biblioteca") }
+                if (savedBooks.isNotEmpty()) {
+                    Card(colors = CardDefaults.cardColors(containerColor = Panel), shape = RoundedCornerShape(22.dp)) {
+                        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Text("MI BIBLIOTECA · ${savedBooks.size}", color = Mint, fontWeight = FontWeight.Bold)
+                            savedBooks.take(30).forEach { book ->
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Text(book, color = Color.White, modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodySmall)
+                                    TextButton(onClick = {
+                                        savedBooks = savedBooks.filterNot { it == book }
+                                        libraryPrefs.edit().putStringSet("books", savedBooks.toSet()).apply()
+                                    }) { Text("Quitar", color = Muted) }
+                                }
+                            }
+                            if (savedBooks.size > 30) Text("Se muestran los primeros 30 títulos.", color = Muted, style = MaterialTheme.typography.labelSmall)
+                        }
+                    }
+                }
                 Button(
                     onClick = { openSearch(context, searchText, true) },
                     enabled = searchText.isNotBlank() && !busy,
