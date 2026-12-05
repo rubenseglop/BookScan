@@ -133,7 +133,7 @@ private fun BookScanScreen() {
                 modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(22.dp),
                 verticalArrangement = Arrangement.spacedBy(16.dp)
             ) {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     Surface(shape = RoundedCornerShape(18.dp), color = Panel, modifier = Modifier.size(58.dp)) {
                         Icon(Icons.Rounded.AutoStories, contentDescription = null, tint = Mint,
                             modifier = Modifier.padding(13.dp).fillMaxSize())
@@ -143,6 +143,8 @@ private fun BookScanScreen() {
                             style = MaterialTheme.typography.headlineSmall)
                         Text("Del escaparate a tu biblioteca", color = Muted)
                     }
+                    Spacer(Modifier.weight(1f))
+                    AppSharingButton("BookScan")
                 }
 
                 Card(colors = CardDefaults.cardColors(containerColor = Panel), shape = RoundedCornerShape(22.dp)) {
