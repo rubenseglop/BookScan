@@ -1,6 +1,8 @@
 package es.rubenseglop.bookscan
 
 import android.app.Activity
+import android.content.ActivityNotFoundException
+import android.content.Intent
 import android.os.Bundle
 import android.webkit.WebResourceRequest
 import android.webkit.WebView
@@ -94,10 +96,8 @@ class EpublibreSearchActivity : Activity() {
                         view?.loadUrl("https://" + uri.host + uri.path + (uri.query?.let { "?$it" } ?: ""))
                         return true
                     }
-                    if (scheme == "magnet") {
-                        Toast.makeText(this@EpublibreSearchActivity,
-                            "ePubLibre utiliza enlaces magnet. BookScan no descarga ni gestiona esos archivos.",
-                            Toast.LENGTH_LONG).show()
+                    if (scheme.equals("magnet", ignoreCase = true)) {
+                        openMagnetLink(uri.toString())
                         return true
                     }
                     return true
@@ -112,6 +112,41 @@ class EpublibreSearchActivity : Activity() {
         ))
         setContentView(root)
         webView.loadUrl("https://www.epublibre.org/catalogo/index")
+    }
+
+    /**
+     * Delegate magnet links to an installed torrent client without leaving
+     * the ePubLibre WebView. The chooser lets the user pick their preferred app.
+     */
+    private fun openMagnetLink(magnetUri: String) {
+        val magnetIntent = Intent(Intent.ACTION_VIEW).apply {
+            data = android.net.Uri.parse(magnetUri)
+        }
+
+        if (magnetIntent.resolveActivity(packageManager) == null) {
+            Toast.makeText(
+                this,
+                "No hay ninguna aplicación compatible con enlaces magnet instalada.",
+                Toast.LENGTH_LONG
+            ).show()
+            return
+        }
+
+        try {
+            startActivity(Intent.createChooser(magnetIntent, "Abrir enlace con"))
+        } catch (_: ActivityNotFoundException) {
+            Toast.makeText(
+                this,
+                "No se ha podido abrir el enlace. Comprueba que tienes un cliente torrent instalado.",
+                Toast.LENGTH_LONG
+            ).show()
+        } catch (_: SecurityException) {
+            Toast.makeText(
+                this,
+                "Android no permite abrir este enlace con las aplicaciones disponibles.",
+                Toast.LENGTH_LONG
+            ).show()
+        }
     }
 
     private fun submitSearch() {
